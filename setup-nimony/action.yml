@@ -101,7 +101,8 @@ runs:
           echo "os=$os"
           echo "arch=$arch"
           echo "root=$root"
-          echo "key=nimony-$sha-$os-$arch-nim${INPUT_NIM_VERSION}"
+          # -a2: artifact layout v2 (doc/ joined bin/, lib/ and src/).
+          echo "key=nimony-$sha-$os-$arch-nim${INPUT_NIM_VERSION}-a2"
         } >> "$GITHUB_OUTPUT"
 
         echo "setup-nimony: nimony@$sha on $os/$arch"

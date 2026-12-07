@@ -3,7 +3,7 @@
 #
 # Environment:
 #   NIMONY_REF          commit SHA or ref (required)
-#   NIMONY_ROOT         install root; bin/, lib/ and src/ end up here
+#   NIMONY_ROOT         install root; bin/, lib/, src/ and doc/ end up here
 #   NIMONY_NIM_VERSION  Nim bootstrap release (default 2.4.2)
 #   NIMONY_CACHE_HIT    "true" when the action restored NIMONY_ROOT from cache
 #
@@ -62,20 +62,36 @@ verify_checksum() {
   log "checksum ok: $name"
 }
 
-require_toolchain() {
+missing_parts() {
   local missing="" t
   for t in nimony nimsem pnak hastur nifler nifler2 arkham nifasm; do
-    [ -x "$root/bin/$t" ] || missing="$missing $t"
+    [ -x "$root/bin/$t" ] || missing="$missing bin/$t"
   done
-  [ -z "$missing" ] || die "incomplete toolchain in $root/bin:$missing"
   # nimony resolves the stdlib and the plugin API relative to the parent of bin/.
-  [ -d "$root/lib" ] || die "missing stdlib at $root/lib (the cached tree must contain bin/, lib/ and src/)"
-  [ -d "$root/src/nimony/lib" ] || die "missing plugin API at $root/src/nimony/lib"
+  [ -d "$root/lib" ] || missing="$missing lib/"
+  [ -d "$root/src/nimony/lib" ] || missing="$missing src/nimony/lib/"
+  # The validator looks for <bin>/../doc/tags.md; without it every plugin or
+  # stdlib module that gets validated fails. 684 KB of markdown, worth it.
+  [ -f "$root/doc/tags.md" ] || missing="$missing doc/tags.md"
+  printf "%s" "$missing"
+}
+
+require_toolchain() {
+  local missing
+  missing=$(missing_parts)
+  [ -z "$missing" ] || die "incomplete toolchain in $root:$missing"
 }
 
 install_from_cache() {
-  log "restored from cache: $root"
-  require_toolchain
+  if [ -z "$(missing_parts)" ]; then
+    log "restored from cache: $root"
+    return 0
+  fi
+  # A cache written by an older artifact lacks a part added since. Rebuild
+  # instead of failing the job; the next cache key picks the new layout up.
+  warn_old=$(missing_parts)
+  log "cached toolchain is incomplete:$warn_old - rebuilding"
+  build_from_source
 }
 
 build_from_source() {
@@ -132,11 +148,12 @@ build_from_source() {
     [ -x "$build/nimony/bin/$t" ] || die "build produced no $t: the native backend is missing (nativenif sibling checkout)"
   done
 
-  rm -rf "$root/bin" "$root/lib" "$root/src"
+  rm -rf "$root/bin" "$root/lib" "$root/src" "$root/doc"
   mkdir -p "$root"
   mv "$build/nimony/bin" "$root/bin"
   mv "$build/nimony/lib" "$root/lib"
   mv "$build/nimony/src" "$root/src"
+  mv "$build/nimony/doc" "$root/doc"
   rm -rf "$build"
 
   require_toolchain

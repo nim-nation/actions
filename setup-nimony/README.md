@@ -20,11 +20,16 @@ $RUNNER_TOOL_CACHE/nimony/<sha>/<os>-<arch>/
   bin/            nimony, nimsem, pnak, hastur, nifler, nifler2, arkham, nifasm, ...
   lib/            Nimony stdlib (includes lib/std/system/upstream)
   src/nimony/lib/ plugin API
+  doc/tags.md     grammar `validator` reads (`<bin>/../doc/tags.md`)
 ```
 
 `nimony` resolves the stdlib and the plugin API relative to the parent of
-`bin/`, so all three travel together. The toolchain is relocatable: the cached
-tree can be restored anywhere and still compiles.
+`bin/`, so all four travel together. Without `doc/tags.md` the `validator`
+fails every module it checks. The toolchain is relocatable: the cached tree can
+be restored anywhere and still compiles.
+
+A cache written by an older artifact layout is detected as incomplete and
+rebuilt; the `-a2` suffix in the cache key retires the pre-`doc/` entries.
 
 The build happens in `$RUNNER_TOOL_CACHE/nimony/<sha>/<os>-<arch>/.build`, with
 `nimony/` and `nativenif/` as siblings. `hastur build all` needs those exact

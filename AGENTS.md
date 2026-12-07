@@ -16,9 +16,12 @@ before changing the action or the reusable workflow.
   (`Unrecognized named-value: 'vars'`).
 - **Windows is out of scope.** Unsupported platforms fail with a clear message;
   do not add a Windows branch.
-- **The artifact is `bin/ + lib/ + src/`.** `nimony` resolves the stdlib
-  (`<root>/lib`) and the plugin API (`<root>/src/nimony/lib`) from the parent of
-  `bin*`. Caching `bin/` alone produces a toolchain that cannot compile.
+- **The artifact is `bin/ + lib/ + src/ + doc/`.** `nimony` resolves the
+  stdlib (`<root>/lib`) and the plugin API (`<root>/src/nimony/lib`) from the
+  parent of `bin*`; `validator` reads `<root>/doc/tags.md` and fails every
+  module it validates without it. Caching `bin/` alone produces a toolchain
+  that cannot compile. A cache restored without a part rebuilds instead of
+  failing, and `-a2` in the cache key retires the older layout.
 - **`build all` degrades silently.** Without the `../nativenif` sibling it
   exits 0 with no `arkham`/`nifasm`. `install.sh` treats that as a failure.
 - **Do not cache the Nimony stdlib cache.** One options key measured 20 MB to
