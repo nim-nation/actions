@@ -42,10 +42,16 @@ jobs:
       package: stratus
       ref: ${{ vars.NIMONY_REF }}
       test-cmd: ''        # ci/check.sh already runs the tests
+      # only for packages that keep <pkg>.nimk and no .nimble:
+      pre-fetch-cmd: ci/bootstrap-nimble.sh
 ```
 
 `ref` is required because `workflow_call` input defaults are literals: a
 `default: ${{ vars.NIMONY_REF }}` would be taken as text.
+
+`pre-fetch-cmd` runs before the deps cache key and before `pnak fetch`. A
+package whose source manifest is `<pkg>.nimk` renders the `<pkg>.nimble`
+pnak reads there, because a built `nimk` does not exist yet at that point.
 
 ## Docs
 

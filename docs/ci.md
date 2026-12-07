@@ -14,6 +14,16 @@ No se checkoutean repos hermanos. No se usan `../` paths.
 
 ## Stages
 
+### pre-fetch
+
+- `pre-fetch-cmd` si el caller lo pasa (por defecto, nada).
+- Corre **antes** de calcular la key del cache de `deps/` y antes de
+  `pnak fetch`.
+- Paquetes cuyo manifiesto fuente es `<pkg>.nimk` (solo se commitea el `.nimk`)
+  renderizan ahí el `<pkg>.nimble` que pnak lee: todavía no existe un `nimk`
+  compilado para correr `nimk nimble`. Ejemplo: `nimk` usa
+  `ci/bootstrap-nimble.sh`.
+
 ### check
 
 - `ci/check.sh` si existe.

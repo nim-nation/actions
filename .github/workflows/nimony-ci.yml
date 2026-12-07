@@ -25,6 +25,13 @@ on:
         description: 'Check script. Skipped when empty or missing.'
         type: string
         default: 'ci/check.sh'
+      pre-fetch-cmd:
+        description: >
+          'Script run before `pnak fetch` and before the deps cache key is
+          computed. Skipped when empty or missing. Packages whose source
+          manifest is <pkg>.nimk use it to render the <pkg>.nimble pnak needs.'
+        type: string
+        default: ''
       test-cmd:
         description: 'Test script. Skipped when empty or missing; set to "" when ci/check.sh already runs the tests.'
         type: string
@@ -75,6 +82,23 @@ jobs:
               exit 1
             fi
           done
+
+      # A package may keep only <pkg>.nimk on disk. It renders the .nimble pnak
+      # reads here, before the cache key and the fetch, since a built nimk does
+      # not exist yet at this point.
+      - name: Prepare manifests
+        run: |
+          set -eu
+          cmd="${{ inputs.pre-fetch-cmd }}"
+          if [ -z "$cmd" ]; then
+            exit 0
+          fi
+          if [ -f "$cmd" ]; then
+            sh "$cmd"
+          else
+            echo "::error::pre-fetch script $cmd not found"
+            exit 1
+          fi
 
       - name: Restore deps cache
         uses: actions/cache@v5
