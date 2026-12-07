@@ -37,21 +37,22 @@ deps/vessel/src
 
 - Clona en `deps/` dentro del repo.
 - Escribe `nimony.paths` sin `../`.
-- Acepta `pnak.nif` como lock.
+- Acepta `pnak.nif` como lock, pero hoy pierde `srcDir` al regenerar `nimony.paths` (ver Consecuencias).
 
 ## Decisión
 
 1. pnak es el fetcher/instalador de Nimony.
 2. Cada repo usa `deps/` y paths `deps/<name>/src`.
 3. Hasta que exista Nimkeep, `.nimble` declara deps con URL + tag/commit.
-4. `pnak.nif` es opcional para reproducibilidad.
+4. Los pins reproducibles viven en `.nimble` como `URL#<sha>`. `pnak.nif` no se commitea hasta que conserve `srcDir`; las apps con `nimk` usan `nimk.lock.nimble`.
 5. Nimble no se usa para el stack; solo si un paquete es Nim 2-compatible.
-6. `nimk` será un cliente pnak-first: resuelve/escribe lock, pnak instala.
+6. `nimk` será un cliente pnak-first: escribe `nimk.lock.nimble`, pnak instala.
 
 ## Consecuencias
 
 - Los paquetes dejan de necesitar hermanos.
 - Hay que migrar 17 `.nimble`, `nimony.paths`, scripts y docs.
 - pnak sigue siendo dependencia del toolchain de Nimony.
-- Un `pnak` custom index es nice to have; el fallback es `pnak.nif` generado por `nimk`.
+- Un `pnak` custom index es nice to have; el fallback es `nimk.lock.nimble` generado por `nimk`.
+- `pnak.nif` no se commitea por ahora: `parsePnakNif` no lee `srcDir` y `pnak fetch` deja `nimony.paths` sin `src`. Follow-up upstream: conservar el `srcDir` del `.nimble` vecino o añadir `(srcDir …)` al lock.
 - Nimble no es camino soportado para Nimony-only.

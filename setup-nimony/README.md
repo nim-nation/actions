@@ -45,6 +45,7 @@ build directory is deleted before caching.
 |---|---|
 | `nimony-bin` | Absolute path to `nimony` |
 | `pnak-bin` | Absolute path to `pnak` |
+| `nifler-bin` | Absolute path to `nifler` (required by `pnak fetch`) |
 | `hastur-bin` | Absolute path to `hastur` |
 | `bin-dir` | Directory prepended to `PATH` |
 | `version` | `nimony --version`, first token (`0.6.5`). Nimony and pnak print the version to stderr. |
@@ -56,7 +57,7 @@ build directory is deleted before caching.
 
 On every run (cache hit included):
 
-- `nimony --version` reports a `0.x` version and `pnak --version` answers;
+- `nimony --version` reports a `0.x` version, `pnak --version` answers and `nifler --help` answers (pnak parses `.nimble` through it);
 - a `hello.nim` that uses `import std / syncio` compiles and runs with the C
   backend (`nimony c`);
 - the same program compiles and runs with the native backend

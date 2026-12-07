@@ -165,6 +165,7 @@ emit_output() {
 
 emit_output nimony-bin "$nimony"
 emit_output pnak-bin "$root/bin/pnak"
+emit_output nifler-bin "$root/bin/nifler"
 emit_output hastur-bin "$root/bin/hastur"
 emit_output bin-dir "$root/bin"
 emit_output version "$version"

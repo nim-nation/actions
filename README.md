@@ -4,7 +4,7 @@ Reusable GitHub Actions for the nim-nation Nimony stack.
 
 | Action | Purpose |
 |---|---|
-| [`setup-nimony`](setup-nimony/README.md) | Install a pinned Nimony toolchain (compiler, pnak, native backend) on a runner. |
+| [`setup-nimony`](setup-nimony/README.md) | Install a pinned Nimony toolchain (compiler, pnak, nifler, native backend) on a runner. |
 
 ```yaml
 - uses: nim-nation/actions/setup-nimony@v1
@@ -34,7 +34,7 @@ jobs:
 ## Docs
 
 - [`docs/standalone.md`](docs/standalone.md): the standalone repo contract
-  (`deps/`, `pnak fetch`, no `../`).
+  (`deps/`, `pnak fetch`, pins in `.nimble#<sha>`, no `../`, no `pnak.nif`).
 - [`docs/ci.md`](docs/ci.md): stages, matrix and guards.
 - [`docs/dependencies-audit.md`](docs/dependencies-audit.md): imports vs
   `requires` across the packages.

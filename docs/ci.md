@@ -38,19 +38,32 @@ No se checkoutean repos hermanos. No se usan `../` paths.
 
 ## Cache
 
-- `deps/` keyed por `pnak.nif` o hash de `.nimble`.
+- `deps/` keyed por el hash de `.nimble` (o `nimk.lock.nimble` en apps); `pnak.nif` no se usa.
 - Toolchain cacheado por `setup-nimony`.
 
 ## Matriz
 
 - `ubuntu-24.04` obligatorio.
+- `ubuntu-24.04-arm` obligatorio (el stack se distribuye para arm64).
 - `macos-15` para core; puede ser `continue-on-error` al inicio.
+- Windows fuera de scope.
+
+## Dependencias y srcDir
+
+- `pnak` necesita `nifler` en el mismo `bin` para parsear `.nimble`;
+  `setup-nimony` lo instala y lo prueba.
+- No se commitea `pnak.nif`: un lock hace que `pnak fetch` pierda `srcDir`
+  en `nimony.paths`. Los pins viven en `.nimble#<sha>`; las apps con `nimk`
+  usan `nimk.lock.nimble`.
+- Post-condición: si el manifiesto declara `srcDir`, `nimony.paths` debe
+  contenerlo. El guard falla si falta.
 
 ## Guard standalone
 
 `ci/check_standalone.sh`:
 
 - falla si `nimony.paths` contiene `../`;
+- falla si el manifiesto declara `srcDir` y `nimony.paths` no lo contiene;
 - falla si hay `-p:../` en `ci/`, `run-tests.sh` o `examples/`;
 - opcional: clonar en temp y correr tests sin hermanos.
 

@@ -43,6 +43,11 @@ esac
 [ -x "$pnak" ] || fail "pnak not found next to nimony"
 "$pnak" --version >/dev/null 2>&1
 
+# pnak parses .nimble through nifler, resolved from pnak's own bin directory.
+nifler="$bindir/nifler"
+[ -x "$nifler" ] || fail "nifler not found next to pnak (required by pnak fetch)"
+"$nifler" --help >/dev/null 2>&1
+
 cat > hello.nim <<'NIM'
 import std / syncio
 echo "hello from nimony"

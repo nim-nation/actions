@@ -34,6 +34,9 @@ outputs:
   pnak-bin:
     description: 'Absolute path to the pnak binary.'
     value: ${{ steps.install.outputs.pnak-bin }}
+  nifler-bin:
+    description: 'Absolute path to the nifler binary (pnak needs it to parse .nimble).'
+    value: ${{ steps.install.outputs.nifler-bin }}
   hastur-bin:
     description: 'Absolute path to the hastur binary.'
     value: ${{ steps.install.outputs.hastur-bin }}
