@@ -23,7 +23,7 @@ inputs:
     required: false
     default: '2.4.2'
   cache:
-    description: 'Cache the installed toolchain and the Nimony stdlib cache.'
+    description: 'Cache the installed toolchain (~38 MB).'
     required: false
     default: 'true'
 
@@ -92,17 +92,12 @@ runs:
         fi
 
         root="${RUNNER_TOOL_CACHE:-${RUNNER_TEMP:-/tmp}}/nimony/$sha/$os-$arch"
-        stdlib_cache="$HOME/.cache/nimony/stdlib"
-        if [ "$os" = macosx ]; then
-          stdlib_cache="$HOME/Library/Caches/nimony/stdlib"
-        fi
 
         {
           echo "sha=$sha"
           echo "os=$os"
           echo "arch=$arch"
           echo "root=$root"
-          echo "stdlib-cache=$stdlib_cache"
           echo "key=nimony-$sha-$os-$arch-nim${INPUT_NIM_VERSION}"
         } >> "$GITHUB_OUTPUT"
 
@@ -113,9 +108,7 @@ runs:
       if: inputs.cache == 'true'
       uses: actions/cache@v5
       with:
-        path: |
-          ${{ steps.resolve.outputs.root }}
-          ${{ steps.resolve.outputs.stdlib-cache }}
+        path: ${{ steps.resolve.outputs.root }}
         key: ${{ steps.resolve.outputs.key }}
 
     - name: Install Nimony

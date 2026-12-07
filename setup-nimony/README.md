@@ -37,7 +37,7 @@ build directory is deleted before caching.
 |---|---|---|
 | `ref` | — | Nimony commit SHA. A branch or tag is resolved with `git ls-remote`. |
 | `nim-version` | `2.4.2` | Nim bootstrap release, official binary. |
-| `cache` | `true` | Cache the toolchain and the Nimony stdlib cache. |
+| `cache` | `true` | Cache the installed toolchain. |
 
 ## Outputs
 
@@ -72,10 +72,13 @@ that imports it. No network beyond the toolchain clone is involved.
 Key: `nimony-<sha>-<os>-<arch>-nim<nim-version>`. Because the ref is a SHA, a
 change of any internal pin (`src/nativenif.commit`,
 `src/nifler/nimparser/upstream.commit`) is a new commit and therefore a new
-key. The Nimony stdlib cache (`~/.cache/nimony/stdlib`,
-`~/Library/Caches/nimony/stdlib`) is cached with it: it is shared by every
-package built with the same toolchain, and it is the difference between a cold
-first compile and a fast one.
+key.
+
+Only the installed toolchain is cached (~38 MB). The Nimony stdlib cache is
+deliberately **not** cached: one options key grows to hundreds of MB (measured
+20 MB to 957 MB on a working machine), which would blow the restore budget and
+the repository cache quota. A package that needs it adds its own
+`actions/cache` step keyed by the toolchain ref and its own size budget.
 
 ## Requirements and troubleshooting
 
