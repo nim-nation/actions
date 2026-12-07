@@ -12,8 +12,8 @@ branding:
 inputs:
   ref:
     description: >
-      Nimony commit SHA. A branch or tag is resolved with `git ls-remote`.
-      Required: pass `ref: ${{ vars.NIMONY_REF }}` or set NIMONY_REF in the
+      Nimony commit SHA. A branch or tag is resolved with git ls-remote.
+      Required: pass the SHA in "with: ref", or set NIMONY_REF in the
       environment. Input defaults are literals, so this cannot default to a
       repository variable.
     required: false
@@ -62,7 +62,7 @@ runs:
         # the env context is not reliably populated inside composite actions.
         ref="${INPUT_REF:-${NIMONY_REF:-}}"
         if [ -z "$ref" ]; then
-          echo "::error::setup-nimony: 'ref' is required. Pass 'ref: \${{ vars.NIMONY_REF }}' or set NIMONY_REF in the environment."
+          echo "::error::setup-nimony: 'ref' is required. Pass the commit SHA in 'with: ref', or set NIMONY_REF in the environment."
           exit 1
         fi
 
@@ -111,7 +111,7 @@ runs:
     - name: Restore toolchain cache
       id: cache
       if: inputs.cache == 'true'
-      uses: actions/cache@v4
+      uses: actions/cache@v5
       with:
         path: |
           ${{ steps.resolve.outputs.root }}

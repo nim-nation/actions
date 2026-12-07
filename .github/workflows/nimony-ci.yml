@@ -10,8 +10,8 @@ on:
       ref:
         description: >
           Nimony commit SHA. Required: workflow_call input defaults are literals
-          and do not evaluate expressions, so the caller passes
-          `ref: ${{ vars.NIMONY_REF }}`.
+          and do not evaluate expressions, so the caller passes the SHA
+          explicitly, normally from the NIMONY_REF repository variable.
         type: string
         required: true
       os:

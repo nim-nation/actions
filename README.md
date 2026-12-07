@@ -43,6 +43,8 @@ jobs:
 
 ## Versioning
 
-`@v1` is a moving tag for the current major. Published action versions are
-immutable: a fix is a new tag, never a moved one. Consumers that need
-reproducibility pin the commit SHA of this repository.
+`@v1` is a moving alias for the current major line: it follows fixes.
+
+Exact versions (`v1.0.0`, `v1.0.1`) are immutable: a fix is a new patch tag,
+never a moved one. Consumers that need reproducibility pin the commit SHA,
+which is what `NIMONY_REF`-style pins and this repository's own CI do.
