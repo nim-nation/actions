@@ -1,0 +1,6 @@
+# SHA-256 of the official Nim bootstrap binaries, pinned so a swapped download
+# is caught before it is unpacked. Regenerate with:
+#   curl -fsSL https://nim-lang.org/download/<asset>.sha256
+0ee5b16e81852a956d4fddb4aa44b5958c645c992132fa43be45f489573ee325  nim-2.4.2-linux_x64.tar.xz
+58e86d84e679d003ec04320b2411cd10aefd942132f9eaf6c583012b22be3595  nim-2.4.2-linux_arm64.tar.xz
+0ba92eb537755ca3bdabd5add1a3b14ab114b382debdcdf647f5152675ef62a9  nim-2.4.2-macosx_arm64.tar.xz

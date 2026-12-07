@@ -1,0 +1,135 @@
+name: 'Setup Nimony'
+description: >
+  Installs a pinned Nimony toolchain (nimony, pnak, hastur and the native
+  backend) built from source with a pinned Nim, and exposes it on PATH.
+  Linux x64/arm64 and macOS arm64; Windows is out of scope.
+author: 'nim-nation'
+
+branding:
+  icon: 'package'
+  color: 'orange'
+
+inputs:
+  ref:
+    description: >
+      Nimony commit SHA. A branch or tag is resolved with `git ls-remote`.
+      Required: pass `ref: ${{ vars.NIMONY_REF }}` or set NIMONY_REF in the
+      environment. Input defaults are literals, so this cannot default to a
+      repository variable.
+    required: false
+    default: ''
+  nim-version:
+    description: 'Nim bootstrap release (official binary).'
+    required: false
+    default: '2.4.2'
+  cache:
+    description: 'Cache the installed toolchain and the Nimony stdlib cache.'
+    required: false
+    default: 'true'
+
+outputs:
+  nimony-bin:
+    description: 'Absolute path to the nimony binary.'
+    value: ${{ steps.install.outputs.nimony-bin }}
+  pnak-bin:
+    description: 'Absolute path to the pnak binary.'
+    value: ${{ steps.install.outputs.pnak-bin }}
+  hastur-bin:
+    description: 'Absolute path to the hastur binary.'
+    value: ${{ steps.install.outputs.hastur-bin }}
+  bin-dir:
+    description: 'Directory prepended to PATH.'
+    value: ${{ steps.install.outputs.bin-dir }}
+  version:
+    description: 'Nimony version, e.g. 0.6.5.'
+    value: ${{ steps.install.outputs.version }}
+  cache-hit:
+    description: "true when the toolchain was restored from cache."
+    value: ${{ steps.cache.outputs.cache-hit || 'false' }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve platform and ref
+      id: resolve
+      shell: bash
+      env:
+        INPUT_REF: ${{ inputs.ref }}
+        INPUT_NIM_VERSION: ${{ inputs.nim-version }}
+      run: |
+        set -euo pipefail
+        # NIMONY_REF is read from the process environment, not the env context:
+        # the env context is not reliably populated inside composite actions.
+        ref="${INPUT_REF:-${NIMONY_REF:-}}"
+        if [ -z "$ref" ]; then
+          echo "::error::setup-nimony: 'ref' is required. Pass 'ref: \${{ vars.NIMONY_REF }}' or set NIMONY_REF in the environment."
+          exit 1
+        fi
+
+        case "$RUNNER_OS" in
+          Linux) os=linux ;;
+          macOS) os=macosx ;;
+          *) echo "::error::setup-nimony: unsupported runner OS '$RUNNER_OS'. Supported: Linux, macOS (Windows is out of scope)."; exit 1 ;;
+        esac
+        case "$RUNNER_ARCH" in
+          X64) arch=x64 ;;
+          ARM64) arch=arm64 ;;
+          *) echo "::error::setup-nimony: unsupported runner arch '$RUNNER_ARCH'. Supported: X64, ARM64."; exit 1 ;;
+        esac
+        case "$os/$arch" in
+          linux/x64|linux/arm64|macosx/arm64) ;;
+          *) echo "::error::setup-nimony: unsupported platform $os/$arch. Supported: linux/x64, linux/arm64, macosx/arm64."; exit 1 ;;
+        esac
+
+        if printf '%s' "$ref" | grep -Eq '^[0-9a-f]{40}$'; then
+          sha=$ref
+        else
+          sha=$(git ls-remote https://github.com/nim-lang/nimony "$ref" | awk 'NR==1 { print $1 }')
+          if [ -z "$sha" ]; then
+            echo "::error::setup-nimony: cannot resolve '$ref' in nim-lang/nimony."
+            exit 1
+          fi
+        fi
+
+        root="${RUNNER_TOOL_CACHE:-${RUNNER_TEMP:-/tmp}}/nimony/$sha/$os-$arch"
+        stdlib_cache="$HOME/.cache/nimony/stdlib"
+        if [ "$os" = macosx ]; then
+          stdlib_cache="$HOME/Library/Caches/nimony/stdlib"
+        fi
+
+        {
+          echo "sha=$sha"
+          echo "os=$os"
+          echo "arch=$arch"
+          echo "root=$root"
+          echo "stdlib-cache=$stdlib_cache"
+          echo "key=nimony-$sha-$os-$arch-nim${INPUT_NIM_VERSION}"
+        } >> "$GITHUB_OUTPUT"
+
+        echo "setup-nimony: nimony@$sha on $os/$arch"
+
+    - name: Restore toolchain cache
+      id: cache
+      if: inputs.cache == 'true'
+      uses: actions/cache@v4
+      with:
+        path: |
+          ${{ steps.resolve.outputs.root }}
+          ${{ steps.resolve.outputs.stdlib-cache }}
+        key: ${{ steps.resolve.outputs.key }}
+
+    - name: Install Nimony
+      id: install
+      shell: bash
+      env:
+        NIMONY_REF: ${{ steps.resolve.outputs.sha }}
+        NIMONY_ROOT: ${{ steps.resolve.outputs.root }}
+        NIMONY_NIM_VERSION: ${{ inputs.nim-version }}
+        NIMONY_CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/install.sh"
+
+    - name: Smoke test
+      shell: bash
+      env:
+        NIMONY: ${{ steps.install.outputs.nimony-bin }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/smoke.sh"

@@ -1,0 +1,98 @@
+name: test-setup
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# The toolchain ref is a repository variable, never a literal in this repo:
+# input defaults do not evaluate expressions, so it is passed explicitly.
+env:
+  NIMONY_REF: ${{ vars.NIMONY_REF }}
+
+concurrency:
+  group: test-setup-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  setup:
+    name: setup (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Nimony
+        id: setup
+        uses: ./setup-nimony
+
+      - name: Toolchain on PATH
+        run: |
+          set -eu
+          nimony --version
+          pnak --version
+          test -n "$NIMONY"
+          test -x "${{ steps.setup.outputs.nimony-bin }}"
+          test -x "${{ steps.setup.outputs.pnak-bin }}"
+          test -x "${{ steps.setup.outputs.hastur-bin }}"
+
+      - name: Native binary
+        run: |
+          set -eu
+          printf 'import std / syncio\necho "hi"\n' > hi.nim
+          nimony n -d:release -o:hi-n hi.nim
+          test "$(./hi-n)" = "hi"
+          if [ "$RUNNER_OS" = Linux ]; then
+            file hi-n | grep -qi 'statically linked'
+          fi
+
+      - name: pnak standalone fixture
+        run: bash ./setup-nimony/scripts/smoke.sh --with-fetch
+
+  cache-hit:
+    name: cache hit
+    needs: setup
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start timer
+        run: echo "START=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Setup Nimony (restore)
+        id: setup
+        uses: ./setup-nimony
+
+      - name: Assert cache hit and speed
+        run: |
+          set -eu
+          dur=$(( $(date +%s) - START ))
+          echo "setup took ${dur}s, cache-hit=${{ steps.setup.outputs.cache-hit }}"
+          test "${{ steps.setup.outputs.cache-hit }}" = "true"
+          test "$dur" -lt 30
+
+  missing-ref:
+    name: ref required
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      NIMONY_REF: ''
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Nimony without a ref
+        id: expected-failure
+        continue-on-error: true
+        uses: ./setup-nimony
+
+      - name: Assert it failed
+        if: steps.expected-failure.outcome != 'failure'
+        run: |
+          echo "::error::setup-nimony accepted an empty ref"
+          exit 1

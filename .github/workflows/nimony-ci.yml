@@ -1,0 +1,165 @@
+name: nimony-ci
+
+on:
+  workflow_call:
+    inputs:
+      package:
+        description: 'Package name, used in the job title. Empty means the repository name.'
+        type: string
+        default: ''
+      ref:
+        description: >
+          Nimony commit SHA. Required: workflow_call input defaults are literals
+          and do not evaluate expressions, so the caller passes
+          `ref: ${{ vars.NIMONY_REF }}`.
+        type: string
+        required: true
+      os:
+        description: 'JSON array of runner labels.'
+        type: string
+        default: '["ubuntu-24.04","ubuntu-24.04-arm","macos-15"]'
+      check-cmd:
+        description: 'Check script. Skipped when empty or missing.'
+        type: string
+        default: 'ci/check.sh'
+      test-cmd:
+        description: 'Test script. Skipped when empty or missing; set to "" when ci/check.sh already runs the tests.'
+        type: string
+        default: 'run-tests.sh'
+      bench:
+        description: 'Run benchmarks/run.sh when present.'
+        type: boolean
+        default: false
+      timeout:
+        description: 'Job timeout in minutes.'
+        type: number
+        default: 30
+
+jobs:
+  ci:
+    name: ${{ inputs.package || github.event.repository.name }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ inputs.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.os) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Nimony
+        uses: nim-nation/actions/setup-nimony@v1
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Standalone guard
+        run: |
+          set -eu
+          if [ -f nimony.paths ] && grep -n '\.\./' nimony.paths; then
+            echo "::error::nimony.paths contains '..': the repo is not standalone"
+            exit 1
+          fi
+          for f in ci/*.sh run-tests.sh examples/*.nim; do
+            [ -f "$f" ] || continue
+            if grep -n -- '-p:\.\.' "$f"; then
+              echo "::error::$f adds a sibling path"
+              exit 1
+            fi
+          done
+
+      - name: Fetch dependencies
+        run: pnak fetch --parallel:auto
+
+      - name: Check
+        run: |
+          set -eu
+          if [ -n "${{ inputs.check-cmd }}" ] && [ -f "${{ inputs.check-cmd }}" ]; then
+            sh "${{ inputs.check-cmd }}"
+          else
+            nimony check src/*.nim
+          fi
+
+      - name: Test
+        run: |
+          set -eu
+          cmd="${{ inputs.test-cmd }}"
+          if [ -z "$cmd" ]; then
+            echo "test stage disabled by the caller"
+          elif [ -f "$cmd" ]; then
+            sh "$cmd"
+          else
+            echo "::notice::$cmd not found, the check stage is the test coverage here"
+          fi
+
+      - name: Build binaries
+        run: |
+          set -eu
+          out="$RUNNER_TEMP/bin"
+          mkdir -p "$out"
+          n=0
+          for f in examples/*.nim; do
+            [ -f "$f" ] || continue
+            nimony c -d:release -o:"$out/$(basename "$f" .nim)" "$f"
+            n=$((n + 1))
+          done
+          if [ "$n" -eq 0 ]; then
+            f=$(ls tests/test_*.nim 2>/dev/null | head -1 || true)
+            if [ -n "$f" ]; then
+              nimony c -d:release -o:"$out/$(basename "$f" .nim)" "$f"
+              n=1
+            fi
+          fi
+          if [ "$n" -eq 0 ]; then
+            echo "::warning::nothing to compile in release: no examples/ or tests/"
+          fi
+
+      - name: Native binary (Linux x64)
+        if: runner.os == 'Linux' && runner.arch == 'X64'
+        run: |
+          set -eu
+          f=$(ls examples/*.nim tests/test_*.nim 2>/dev/null | head -1 || true)
+          if [ -z "$f" ]; then
+            echo "::warning::nothing to build with the native backend"
+            exit 0
+          fi
+          out="$RUNNER_TEMP/bin/$(basename "$f" .nim)-native"
+          nimony n -d:release -o:"$out" "$f"
+          file "$out" | grep -qi 'statically linked' || {
+            echo "::error::the native binary is not statically linked"
+            exit 1
+          }
+
+      - name: Benchmark
+        if: inputs.bench
+        run: |
+          set -eu
+          if [ -f benchmarks/run.sh ]; then
+            sh benchmarks/run.sh
+          else
+            echo "::notice::no benchmarks/run.sh"
+          fi
+
+  clean-clone:
+    name: clean clone
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ inputs.timeout }}
+    steps:
+      - name: Setup Nimony
+        uses: nim-nation/actions/setup-nimony@v1
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Clone, fetch and test in an empty directory
+        run: |
+          set -eu
+          tmp=$(mktemp -d)
+          git clone --depth 1 "https://github.com/${{ github.repository }}" "$tmp/pkg"
+          cd "$tmp/pkg"
+          pnak fetch --parallel:auto
+          if [ -f ci/check.sh ]; then
+            sh ci/check.sh
+          elif [ -f run-tests.sh ]; then
+            sh run-tests.sh
+          else
+            nimony check src/*.nim
+          fi
