@@ -85,7 +85,9 @@ Después de `pnak fetch`:
 - falla si el bloque existe y `pnak fetch` lo reescribe respecto al commit;
 - falla si el manifiesto declara `srcDir` y `nimony.paths` no lo contiene.
 
-El job clean-clone clona en un directorio vacío y repite todo sin hermanos.
+El job clean-clone clona en un directorio vacío y repite todo sin hermanos;
+también corre `pre-fetch-cmd` antes de `pnak fetch`, así un paquete que solo
+commitea `<pkg>.nimk` resuelve igual.
 
 ## Protección
 

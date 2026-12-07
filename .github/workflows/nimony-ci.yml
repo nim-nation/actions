@@ -234,6 +234,11 @@ jobs:
           tmp=$(mktemp -d)
           git clone --depth 1 "https://github.com/${{ github.repository }}" "$tmp/pkg"
           cd "$tmp/pkg"
+          # Same hook as the matrix job: a package may commit only <pkg>.nimk.
+          pre="${{ inputs.pre-fetch-cmd }}"
+          if [ -n "$pre" ]; then
+            sh "$pre"
+          fi
           pnak fetch --parallel:auto
           if [ -f ci/check.sh ]; then
             sh ci/check.sh
