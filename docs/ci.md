@@ -31,15 +31,18 @@ No se checkoutean repos hermanos. No se usan `../` paths.
 
 ### benchmark
 
-- Solo `workflow_dispatch` o label `bench`.
+- El workflow reusable no tiene triggers propios: el caller decide cuándo
+  (`workflow_dispatch` o label `bench` en su workflow) y pasa `bench: true`.
 - `stratus`: `ONLY=stratus RUNS=3 ./benchmarks/run.sh`.
 - `jot`: bench manual.
 - No fallar por variación; subir TSV.
 
 ## Cache
 
-- `deps/` keyed por el hash de `.nimble` (o `nimk.lock.nimble` en apps); `pnak.nif` no se usa.
+- `deps/` keyed por el hash de los manifiestos (`.nimble`, o `nimk.lock.nimble`
+  en apps); `pnak.nif` no se usa.
 - Toolchain cacheado por `setup-nimony`.
+- El job clean-clone no usa ninguna de las dos: clona y resuelve desde cero.
 
 ## Matriz
 
@@ -60,12 +63,19 @@ No se checkoutean repos hermanos. No se usan `../` paths.
 
 ## Guard standalone
 
-`ci/check_standalone.sh`:
+Antes de `pnak fetch`, el workflow ejecuta `ci/check_standalone.sh` si el repo
+lo trae; si no, aplica el guard inline:
 
 - falla si `nimony.paths` contiene `../`;
-- falla si el manifiesto declara `srcDir` y `nimony.paths` no lo contiene;
-- falla si hay `-p:../` en `ci/`, `run-tests.sh` o `examples/`;
-- opcional: clonar en temp y correr tests sin hermanos.
+- falla si hay `-p:../` en `ci/`, `run-tests.sh` o `examples/`.
+
+Después de `pnak fetch`:
+
+- falla si `nimony.paths` cambió respecto al commit (`git diff`): el bloque
+  gestionado está stale;
+- falla si el manifiesto declara `srcDir` y `nimony.paths` no lo contiene.
+
+El job clean-clone clona en un directorio vacío y repite todo sin hermanos.
 
 ## Protección
 

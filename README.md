@@ -12,6 +12,22 @@ Reusable GitHub Actions for the nim-nation Nimony stack.
     ref: ${{ vars.NIMONY_REF }}
 ```
 
+## Requirements
+
+- A pinned Nimony commit in the `NIMONY_REF` variable, at organization level
+  for the package repositories (or per repository). Setting it needs org admin
+  or the actions-variables permission: `gh variable set NIMONY_REF --org
+  nim-nation --body <sha>`.
+- Linux x64/arm64 and macOS arm64 runners. Windows is out of scope.
+- `NIMONY_REF` is a SHA, never `0.6.5`: the version label tracks master.
+
+## Examples
+
+- [`examples/consumer-ci.yml`](examples/consumer-ci.yml): a package calling the
+  reusable workflow.
+- [`examples/setup-only.yml`](examples/setup-only.yml): an application using
+  `setup-nimony` directly and emitting both binaries.
+
 ## Reusable workflow
 
 [`nimony-ci.yml`](.github/workflows/nimony-ci.yml) runs `check`, `test`, `build`

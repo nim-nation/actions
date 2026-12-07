@@ -1,0 +1,19 @@
+# Copy to .github/workflows/ci.yml in a nim-nation package repository.
+#
+# `ref` is passed explicitly: workflow_call input defaults are literals and do
+# not evaluate expressions, so `ref: ${{ vars.NIMONY_REF }}` cannot be a
+# default. With the org variable set, every package inherits the same pin.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  ci:
+    uses: nim-nation/actions/.github/workflows/nimony-ci.yml@v1
+    with:
+      package: stratus
+      ref: ${{ vars.NIMONY_REF }}
+      # stratus's ci/check.sh already runs the tests:
+      test-cmd: ''

@@ -1,7 +1,7 @@
 name: 'Setup Nimony'
 description: >
-  Installs a pinned Nimony toolchain (nimony, pnak, hastur and the native
-  backend) built from source with a pinned Nim, and exposes it on PATH.
+  Installs a pinned Nimony toolchain (nimony, pnak, nifler, hastur and the
+  native backend) built from source with a pinned Nim, and exposes it on PATH.
   Linux x64/arm64 and macOS arm64; Windows is out of scope.
 author: 'nim-nation'
 

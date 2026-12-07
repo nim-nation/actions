@@ -1,5 +1,8 @@
 name: nimony-ci
 
+permissions:
+  contents: read
+
 on:
   workflow_call:
     inputs:
@@ -27,7 +30,7 @@ on:
         type: string
         default: 'run-tests.sh'
       bench:
-        description: 'Run benchmarks/run.sh when present.'
+        description: 'Run benchmarks/run.sh when present. The caller decides when: a reusable workflow has no triggers of its own.'
         type: boolean
         default: false
       timeout:
@@ -45,16 +48,22 @@ jobs:
       matrix:
         os: ${{ fromJSON(inputs.os) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup Nimony
         uses: nim-nation/actions/setup-nimony@v1
         with:
           ref: ${{ inputs.ref }}
 
-      - name: Standalone guard
+      # Static guard: what the repository commits. It runs before `pnak fetch`
+      # so a sibling path fails in seconds, not after a clone.
+      - name: Standalone guard (committed files)
         run: |
           set -eu
+          if [ -x ci/check_standalone.sh ]; then
+            sh ci/check_standalone.sh
+            exit 0
+          fi
           if [ -f nimony.paths ] && grep -n '\.\./' nimony.paths; then
             echo "::error::nimony.paths contains '..': the repo is not standalone"
             exit 1
@@ -67,8 +76,41 @@ jobs:
             fi
           done
 
+      - name: Restore deps cache
+        uses: actions/cache@v5
+        with:
+          path: deps
+          # Manifests only: the resolved commits are in them. A lockfile is not
+          # used, so `pnak.nif` is deliberately absent here.
+          key: nimony-deps-${{ github.repository }}-${{ hashFiles('**/*.nimble', '**/nimk.lock.nimble') }}
+
       - name: Fetch dependencies
         run: pnak fetch --parallel:auto
+
+      # The committed block is the contract the package promises; a fetch that
+      # rewrites it means the commit is stale.
+      - name: nimony.paths is up to date
+        run: |
+          set -eu
+          if ! git ls-files --error-unmatch nimony.paths >/dev/null 2>&1; then
+            echo "::warning::nimony.paths is not tracked in this repository"
+            exit 0
+          fi
+          if ! git diff --exit-code -- nimony.paths; then
+            echo "::error::pnak fetch rewrote nimony.paths: commit the managed block"
+            exit 1
+          fi
+
+      - name: Fetch keeps srcDir
+        run: |
+          set -eu
+          [ -f nimony.paths ] || exit 0
+          src_dir=$(sed -n "s/^[[:space:]]*srcDir[[:space:]]*=[[:space:]]*[\"']\([^\"']*\)[\"'].*/\1/p" \
+            ./*.nimble | head -1)
+          if [ -n "$src_dir" ] && ! grep -qx "$src_dir" nimony.paths; then
+            echo "::error::the manifest declares srcDir \"$src_dir\" but nimony.paths lost it"
+            exit 1
+          fi
 
       - name: Check
         run: |
@@ -124,10 +166,14 @@ jobs:
           fi
           out="$RUNNER_TEMP/bin/$(basename "$f" .nim)-native"
           nimony n -d:release -o:"$out" "$f"
-          file "$out" | grep -qi 'statically linked' || {
-            echo "::error::the native binary is not statically linked"
-            exit 1
-          }
+          if command -v file >/dev/null 2>&1; then
+            file "$out" | grep -qi 'statically linked' || {
+              echo "::error::the native binary is not statically linked"
+              exit 1
+            }
+          else
+            echo "::warning::'file' is not available, skipping the static check"
+          fi
 
       - name: Benchmark
         if: inputs.bench
@@ -149,6 +195,8 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
 
+      # No checkout and no cache: the repository must build from nothing but
+      # itself and its own manifests.
       - name: Clone, fetch and test in an empty directory
         run: |
           set -eu

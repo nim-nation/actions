@@ -11,6 +11,9 @@ on:
 env:
   NIMONY_REF: ${{ vars.NIMONY_REF }}
 
+permissions:
+  contents: read
+
 concurrency:
   group: test-setup-${{ github.ref }}
   cancel-in-progress: true
@@ -39,6 +42,7 @@ jobs:
           test -n "$NIMONY"
           test -x "${{ steps.setup.outputs.nimony-bin }}"
           test -x "${{ steps.setup.outputs.pnak-bin }}"
+          test -x "${{ steps.setup.outputs.nifler-bin }}"
           test -x "${{ steps.setup.outputs.hastur-bin }}"
 
       - name: Native binary

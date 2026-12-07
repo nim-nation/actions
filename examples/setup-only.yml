@@ -1,0 +1,21 @@
+# Build an application on Nimony with no package-manager wrapper.
+name: build
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: nim-nation/actions/setup-nimony@v1
+        with:
+          ref: ${{ vars.NIMONY_REF }}
+
+      - run: pnak fetch --parallel:auto
+      - run: nimony c -d:release -o:app src/app.nim
+      - run: nimony n -d:release -o:app-native src/app.nim
+      - run: file app-native | grep -qi 'statically linked'

@@ -81,6 +81,14 @@ deliberately **not** cached: one options key grows to hundreds of MB (measured
 the repository cache quota. A package that needs it adds its own
 `actions/cache` step keyed by the toolchain ref and its own size budget.
 
+## Bumping Nim
+
+`nim-version` and the checksums move together. Add the three assets of the
+new release to `scripts/nim-checksums.txt` (their `.sha256` sidecars on
+nim-lang.org are the source), bump the input default, and let CI rebuild: a
+missing checksum fails with `no pinned checksum for <asset>` instead of
+installing an unverified binary.
+
 ## Requirements and troubleshooting
 
 - A C compiler: `gcc`/`cc` on Linux, `clang` on macOS. The native backend also
