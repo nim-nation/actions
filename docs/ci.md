@@ -71,8 +71,8 @@ lo trae; si no, aplica el guard inline:
 
 Después de `pnak fetch`:
 
-- falla si `nimony.paths` cambió respecto al commit (`git diff`): el bloque
-  gestionado está stale;
+- avisa si `nimony.paths` aún no tiene bloque de pnak (migración pendiente);
+- falla si el bloque existe y `pnak fetch` lo reescribe respecto al commit;
 - falla si el manifiesto declara `srcDir` y `nimony.paths` no lo contiene.
 
 El job clean-clone clona en un directorio vacío y repite todo sin hermanos.

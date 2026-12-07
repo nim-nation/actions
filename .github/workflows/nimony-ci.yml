@@ -96,6 +96,13 @@ jobs:
             echo "::warning::nimony.paths is not tracked in this repository"
             exit 0
           fi
+          # Before the standalone migration the managed block is absent; a
+          # warning lets CI be useful now. Once the block is committed, any
+          # rewrite by pnak fetch is drift and fails.
+          if ! git show HEAD:nimony.paths 2>/dev/null | grep -q 'pnak begin'; then
+            echo "::warning::nimony.paths has no pnak managed block yet (migration pending): commit it after the first fetch"
+            exit 0
+          fi
           if ! git diff --exit-code -- nimony.paths; then
             echo "::error::pnak fetch rewrote nimony.paths: commit the managed block"
             exit 1
