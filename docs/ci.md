@@ -4,93 +4,102 @@ Workflow reusable: `nim-nation/actions/.github/workflows/nimony-ci.yml@v1`.
 
 ## Contrato
 
-- checkout del repo **solo**;
+- checkout del repo **solo** (nunca hermanos);
 - `pnak fetch` llena `deps/`;
-- `check`, `test`, `build`;
-- benchmark solo manual;
-- job clean-clone.
+- **jobs separados** `check`, `test`, `build`, `clean clone`
+  (+ `integration` solo si el caller pasa `integration-cmd`, `bench` solo
+  si pasa `bench: true`): cada stage es un status check propio, corre en
+  paralelo y falla de forma aislada;
+- benchmark nunca en PRs: solo `workflow_dispatch` del caller.
 
-No se checkoutean repos hermanos. No se usan `../` paths.
+Cada job es autocontenido: checkout + `fetch-deps` (setup-nimony, guard
+standalone, pre-fetch, cache de `deps/`, `pnak fetch`, guardas de
+`nimony.paths`) + su stage. El job clean-clone no usa checkout ni caches:
+clona el repo público en un directorio vacío y repite check/test.
 
-## Stages
+## Stages y scripts locales
 
-### pre-fetch
+La regla de clasificación en cada paquete:
 
-- `pre-fetch-cmd` si el caller lo pasa (por defecto, nada).
-- Corre **antes** de calcular la key del cache de `deps/` y antes de
-  `pnak fetch`.
-- Paquetes cuyo manifiesto fuente es `<pkg>.nimk` (solo se commitea el `.nimk`)
-  renderizan ahí el `<pkg>.nimble` que pnak lee: todavía no existe un `nimk`
-  compilado para correr `nimk nimble`. Ejemplo: `nimk` usa
-  `ci/bootstrap-nimble.sh`.
+- **check** (`check-cmd`, default `ci/check.sh`): compila y verifica
+  invariantes (layering, pureza, closures, ejemplos que solo compilan).
+  **No ejecuta suites de tests.** Gate local: `./ci/check.sh && ./run-tests.sh`.
+- **test** (`test-cmd`, default `run-tests.sh`): ejecuta la suite del
+  paquete (y cualquier smoke que ejecute ejemplos).
+- **integration** (`integration-cmd`, default vacío = job apagado):
+  servidores reales, puertos, curl. Ej. stratus (`ci/integration.sh`
+  envuelve sus 4 scripts de `tests/`), anchor/helm, pulse.
+- **build** (`build-cmd`): produce binarios release. Autodetect si está
+  vacío: `examples/*.nim`, o el primer `tests/test_*.nim`. Los paquetes
+  con ejemplos en `examples/*/main.nim` pasan un script propio que recibe
+  `BUILD_OUT` (directorio de artefactos). En Linux x64 el job además
+  compila un binario con `nimony n` y exige que sea estático. Los binarios
+  se suben como artefacto (retención 7 días); los paquetes no publican
+  releases con ellos.
+- **bench** (`bench-cmd`, default `benchmarks/run.sh`): solo manual.
 
-### check
+## El `ref` de Nimony: HEAD o SHA
 
-- `ci/check.sh` si existe.
-- Si no, `nimony check` de `src/`.
+`setup-nimony` acepta cualquier ref: si no es un SHA de 40 hex, lo resuelve
+con `git ls-remote` y la cache se keya por el SHA resuelto.
 
-### test
-
-- `run-tests.sh` si existe.
-- Si `ci/check.sh` ya corre tests, no duplicar.
-
-### build
-
-- Compilar `examples/*.nim` en release.
-- Si no hay examples, compilar tests en release.
-
-### benchmark
-
-- El workflow reusable no tiene triggers propios: el caller decide cuándo
-  (`workflow_dispatch` o label `bench` en su workflow) y pasa `bench: true`.
-- `stratus`: `ONLY=stratus RUNS=3 ./benchmarks/run.sh`.
-- `jot`: bench manual.
-- No fallar por variación; subir TSV.
+- **Repos nim-nation: `master`.** Trackean el HEAD de `nim-lang/nimony`
+  a propósito: Nimony está bajo construcción y si upstream rompe algo, el
+  CI de los 18 lo muestra ese día, no meses después. La llamada típica es
+  `ref: ${{ vars.NIMONY_REF || 'master' }}`: la variable de org/repo,
+  cuando está seteada, actúa de **freno de emergencia** (se le pone el
+  último SHA bueno sin editar 18 YAMLs); cuando falta o está vacía, manda
+  `master`. Requiere que el default sea literal: los defaults de
+  `workflow_call` no evalúan expresiones.
+- **Proyectos downstream: pinnear un SHA.** Copiar el caller de
+  `examples/consumer-ci.yml` y pinnear el commit con el que dieron verde.
+  Trackear `master` en un proyecto ajeno es heredar cada ruptura upstream
+  sin el contexto para diagnosticarla.
 
 ## Cache
 
-- `deps/` keyed por el hash de los manifiestos (`.nimble`, o `nimk.lock.nimble`
-  en apps); `pnak.nif` no se usa.
-- Toolchain cacheado por `setup-nimony`.
-- El job clean-clone no usa ninguna de las dos: clona y resuelve desde cero.
+- `deps/` keyed por el hash de los manifiestos (`.nimble`,
+  `nimk.lock.nimble`); `pnak.nif` no se usa (ver abajo).
+- Toolchain cacheado por `setup-nimony`, keyed por SHA resuelto.
+- Cada job restaura ambas; el clean-clone no usa ninguna.
 
 ## Matriz
 
-- `ubuntu-24.04` obligatorio.
-- `ubuntu-24.04-arm` obligatorio (el stack se distribuye para arm64).
-- `macos-15` para core; puede ser `continue-on-error` al inicio.
+- Default: `["ubuntu-24.04"]` (Linux x64).
+- Segunda pasada por repo: añadir `ubuntu-24.04-arm` y, para paquetes
+  core, `macos-15` en el input `os` (JSON array). Sin tocar el reusable.
 - Windows fuera de scope.
 
 ## Dependencias y srcDir
 
 - `pnak` necesita `nifler` en el mismo `bin` para parsear `.nimble`;
   `setup-nimony` lo instala y lo prueba.
-- No se commitea `pnak.nif`: un lock hace que `pnak fetch` pierda `srcDir`
-  en `nimony.paths`. Los pins viven en `.nimble#<sha>`; las apps con `nimk`
+- No se commitea `pnak.nif`: `pnak fetch` desde un lock pierde el `srcDir`
+  del root en `nimony.paths` (bug upstream verificado; borrador de issue
+  en `plans/07-pnak-srcdir-upstream.md` del repo raíz del stack). Los pins
+  viven en `.nimble` como `URL#v<tag>` / `URL#<sha>`; las apps con `nimk`
   usan `nimk.lock.nimble`.
 - Post-condición: si el manifiesto declara `srcDir`, `nimony.paths` debe
-  contenerlo. El guard falla si falta.
+  contenerlo. El guard de `fetch-deps` falla si falta.
 
 ## Guard standalone
 
-Antes de `pnak fetch`, el workflow ejecuta `ci/check_standalone.sh` si el repo
-lo trae; si no, aplica el guard inline:
+Lo aplica la acción compuesta `fetch-deps` antes de `pnak fetch`:
 
-- falla si `nimony.paths` contiene `../`;
-- falla si hay `-p:../` en `ci/`, `run-tests.sh` o `examples/`.
+- ejecuta `ci/check_standalone.sh` si el repo lo trae;
+- si no, falla si `nimony.paths` contiene `../` cometidos;
+- falla si hay `-p:../` en `ci/*.sh`, `run-tests.sh` o `examples/*.nim`.
 
 Después de `pnak fetch`:
 
 - avisa si `nimony.paths` aún no tiene bloque de pnak (migración pendiente);
-- falla si el bloque existe y `pnak fetch` lo reescribe respecto al commit;
+- falla si el bloque existe y `pnak fetch` lo reescribe respecto del commit;
 - falla si el manifiesto declara `srcDir` y `nimony.paths` no lo contiene.
 
-El job clean-clone clona en un directorio vacío y repite todo sin hermanos;
-también corre `pre-fetch-cmd` antes de `pnak fetch`, así un paquete que solo
-commitea `<pkg>.nimk` resuelve igual.
+## Protección de rama
 
-## Protección
-
-- `ci` verde en `main`.
-- Sin force-push.
+- Requerir verdes: `check`, `test`, `build`, `clean clone`
+  (+ `integration` en los paquetes que lo activan), todos sufijados por la
+  plataforma de la matriz, p.ej. `check (ubuntu-24.04)`.
+- Sin force-push a `main`.
 - Tags solo desde `main` verde y con clean-clone.

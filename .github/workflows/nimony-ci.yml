@@ -3,51 +3,67 @@ name: nimony-ci
 permissions:
   contents: read
 
+# Jobs are deliberately separate (check / test / build / integration /
+# clean-clone): each stage is its own status check, failures point at one
+# stage, and stages run in parallel. Every job is self-contained —
+# checkout of this repository only, fetch-deps composite, then its stage.
 on:
   workflow_call:
     inputs:
       package:
-        description: 'Package name, used in the job title. Empty means the repository name.'
+        description: 'Package name, used in artifact names. Empty means the repository name.'
         type: string
         default: ''
       ref:
         description: >
-          Nimony commit SHA. Required: workflow_call input defaults are literals
-          and do not evaluate expressions, so the caller passes the SHA
-          explicitly, normally from the NIMONY_REF repository variable.
+          Nimony ref for setup-nimony. A commit SHA pins the toolchain; a
+          branch name such as "master" is resolved to its current HEAD on
+          every run (the toolchain cache key uses the resolved SHA).
+          Required: workflow_call input defaults are literals and do not
+          evaluate expressions, so the caller passes the ref explicitly,
+          normally `master` or `${{ vars.NIMONY_REF || 'master' }}`.
         type: string
         required: true
       os:
         description: 'JSON array of runner labels.'
         type: string
-        default: '["ubuntu-24.04","ubuntu-24.04-arm","macos-15"]'
+        default: '["ubuntu-24.04"]'
       check-cmd:
-        description: 'Check script. Skipped when empty or missing.'
+        description: 'Check script: compile and invariant checks only, no test suites. Falls back to `nimony check src/*.nim` when missing.'
         type: string
         default: 'ci/check.sh'
-      pre-fetch-cmd:
-        description: >
-          'Script run before `pnak fetch` and before the deps cache key is
-          computed. Skipped when empty or missing. Packages whose source
-          manifest is <pkg>.nimk use it to render the <pkg>.nimble pnak needs.'
-        type: string
-        default: ''
       test-cmd:
-        description: 'Test script. Skipped when empty or missing; set to "" when ci/check.sh already runs the tests.'
+        description: 'Test script that executes the suite. Skipped when empty; a notice when missing.'
         type: string
         default: 'run-tests.sh'
+      build-cmd:
+        description: 'Release-build script. Runs with BUILD_OUT set to the artifact directory. Empty means autodetect: examples/*.nim, else the first tests/test_*.nim.'
+        type: string
+        default: ''
+      integration-cmd:
+        description: 'Integration script (real servers/ports). The integration job only runs when this is non-empty.'
+        type: string
+        default: ''
+      bench-cmd:
+        description: 'Benchmark script for the bench job.'
+        type: string
+        default: 'benchmarks/run.sh'
+      pre-fetch-cmd:
+        description: 'Script run before `pnak fetch` and before the deps cache key is computed (e.g. render <pkg>.nimble from <pkg>.nimk).'
+        type: string
+        default: ''
       bench:
-        description: 'Run benchmarks/run.sh when present. The caller decides when: a reusable workflow has no triggers of its own.'
+        description: 'Run the bench job. The caller decides when (a reusable workflow has no triggers of its own): workflow_dispatch only, never on pull requests.'
         type: boolean
         default: false
       timeout:
-        description: 'Job timeout in minutes.'
+        description: 'Per-job timeout in minutes.'
         type: number
         default: 30
 
 jobs:
-  ci:
-    name: ${{ inputs.package || github.event.repository.name }} (${{ matrix.os }})
+  check:
+    name: check (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ inputs.timeout }}
     strategy:
@@ -56,93 +72,10 @@ jobs:
         os: ${{ fromJSON(inputs.os) }}
     steps:
       - uses: actions/checkout@v7
-
-      - name: Setup Nimony
-        uses: nim-nation/actions/setup-nimony@v1
+      - uses: nim-nation/actions/fetch-deps@v1
         with:
           ref: ${{ inputs.ref }}
-
-      # Static guard: what the repository commits. It runs before `pnak fetch`
-      # so a sibling path fails in seconds, not after a clone.
-      - name: Standalone guard (committed files)
-        run: |
-          set -eu
-          if [ -x ci/check_standalone.sh ]; then
-            sh ci/check_standalone.sh
-            exit 0
-          fi
-          if [ -f nimony.paths ] && grep -n '\.\./' nimony.paths; then
-            echo "::error::nimony.paths contains '..': the repo is not standalone"
-            exit 1
-          fi
-          for f in ci/*.sh run-tests.sh examples/*.nim; do
-            [ -f "$f" ] || continue
-            if grep -n -- '-p:\.\.' "$f"; then
-              echo "::error::$f adds a sibling path"
-              exit 1
-            fi
-          done
-
-      # A package may keep only <pkg>.nimk on disk. It renders the .nimble pnak
-      # reads here, before the cache key and the fetch, since a built nimk does
-      # not exist yet at this point.
-      - name: Prepare manifests
-        run: |
-          set -eu
-          cmd="${{ inputs.pre-fetch-cmd }}"
-          if [ -z "$cmd" ]; then
-            exit 0
-          fi
-          if [ -f "$cmd" ]; then
-            sh "$cmd"
-          else
-            echo "::error::pre-fetch script $cmd not found"
-            exit 1
-          fi
-
-      - name: Restore deps cache
-        uses: actions/cache@v5
-        with:
-          path: deps
-          # Manifests only: the resolved commits are in them. A lockfile is not
-          # used, so `pnak.nif` is deliberately absent here.
-          key: nimony-deps-${{ github.repository }}-${{ hashFiles('**/*.nimble', '**/nimk.lock.nimble') }}
-
-      - name: Fetch dependencies
-        run: pnak fetch --parallel:auto
-
-      # The committed block is the contract the package promises; a fetch that
-      # rewrites it means the commit is stale.
-      - name: nimony.paths is up to date
-        run: |
-          set -eu
-          if ! git ls-files --error-unmatch nimony.paths >/dev/null 2>&1; then
-            echo "::warning::nimony.paths is not tracked in this repository"
-            exit 0
-          fi
-          # Before the standalone migration the managed block is absent; a
-          # warning lets CI be useful now. Once the block is committed, any
-          # rewrite by pnak fetch is drift and fails.
-          if ! git show HEAD:nimony.paths 2>/dev/null | grep -q 'pnak begin'; then
-            echo "::warning::nimony.paths has no pnak managed block yet (migration pending): commit it after the first fetch"
-            exit 0
-          fi
-          if ! git diff --exit-code -- nimony.paths; then
-            echo "::error::pnak fetch rewrote nimony.paths: commit the managed block"
-            exit 1
-          fi
-
-      - name: Fetch keeps srcDir
-        run: |
-          set -eu
-          [ -f nimony.paths ] || exit 0
-          src_dir=$(sed -n "s/^[[:space:]]*srcDir[[:space:]]*=[[:space:]]*[\"']\([^\"']*\)[\"'].*/\1/p" \
-            ./*.nimble | head -1)
-          if [ -n "$src_dir" ] && ! grep -qx "$src_dir" nimony.paths; then
-            echo "::error::the manifest declares srcDir \"$src_dir\" but nimony.paths lost it"
-            exit 1
-          fi
-
+          pre-fetch-cmd: ${{ inputs.pre-fetch-cmd }}
       - name: Check
         run: |
           set -eu
@@ -152,40 +85,76 @@ jobs:
             nimony check src/*.nim
           fi
 
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ inputs.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.os) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: nim-nation/actions/fetch-deps@v1
+        with:
+          ref: ${{ inputs.ref }}
+          pre-fetch-cmd: ${{ inputs.pre-fetch-cmd }}
       - name: Test
         run: |
           set -eu
           cmd="${{ inputs.test-cmd }}"
           if [ -z "$cmd" ]; then
-            echo "test stage disabled by the caller"
+            echo "::notice::test stage disabled by the caller"
           elif [ -f "$cmd" ]; then
             sh "$cmd"
           else
-            echo "::notice::$cmd not found, the check stage is the test coverage here"
+            echo "::notice::$cmd not found, nothing to test"
           fi
 
-      - name: Build binaries
+  build:
+    name: build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ inputs.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.os) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: nim-nation/actions/fetch-deps@v1
+        with:
+          ref: ${{ inputs.ref }}
+          pre-fetch-cmd: ${{ inputs.pre-fetch-cmd }}
+      - name: Build binaries (release)
         run: |
           set -eu
           out="$RUNNER_TEMP/bin"
           mkdir -p "$out"
-          n=0
-          for f in examples/*.nim; do
-            [ -f "$f" ] || continue
-            nimony c -d:release -o:"$out/$(basename "$f" .nim)" "$f"
-            n=$((n + 1))
-          done
-          if [ "$n" -eq 0 ]; then
-            f=$(ls tests/test_*.nim 2>/dev/null | head -1 || true)
-            if [ -n "$f" ]; then
+          cmd="${{ inputs.build-cmd }}"
+          if [ -n "$cmd" ]; then
+            if [ ! -f "$cmd" ]; then
+              echo "::error::build script $cmd not found"
+              exit 1
+            fi
+            BUILD_OUT="$out" sh "$cmd"
+          else
+            n=0
+            for f in examples/*.nim; do
+              [ -f "$f" ] || continue
               nimony c -d:release -o:"$out/$(basename "$f" .nim)" "$f"
-              n=1
+              n=$((n + 1))
+            done
+            if [ "$n" -eq 0 ]; then
+              f=$(ls tests/test_*.nim 2>/dev/null | head -1 || true)
+              if [ -n "$f" ]; then
+                nimony c -d:release -o:"$out/$(basename "$f" .nim)" "$f"
+                n=1
+              fi
+            fi
+            if [ "$n" -eq 0 ]; then
+              echo "::warning::nothing to compile in release: no examples/ or tests/, pass build-cmd"
             fi
           fi
-          if [ "$n" -eq 0 ]; then
-            echo "::warning::nothing to compile in release: no examples/ or tests/"
-          fi
-
       - name: Native binary (Linux x64)
         if: runner.os == 'Linux' && runner.arch == 'X64'
         run: |
@@ -205,15 +174,62 @@ jobs:
           else
             echo "::warning::'file' is not available, skipping the static check"
           fi
+      - name: Upload binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.package || github.event.repository.name }}-bin-${{ matrix.os }}
+          path: ${{ runner.temp }}/bin
+          if-no-files-found: warn
+          retention-days: 7
 
-      - name: Benchmark
-        if: inputs.bench
+  integration:
+    name: integration (${{ matrix.os }})
+    if: inputs.integration-cmd != ''
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ inputs.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.os) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: nim-nation/actions/fetch-deps@v1
+        with:
+          ref: ${{ inputs.ref }}
+          pre-fetch-cmd: ${{ inputs.pre-fetch-cmd }}
+      - name: Integration
         run: |
           set -eu
-          if [ -f benchmarks/run.sh ]; then
-            sh benchmarks/run.sh
+          cmd="${{ inputs.integration-cmd }}"
+          if [ ! -f "$cmd" ]; then
+            echo "::error::integration script $cmd not found"
+            exit 1
+          fi
+          sh "$cmd"
+
+  bench:
+    name: bench (${{ matrix.os }})
+    if: inputs.bench
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ inputs.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.os) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: nim-nation/actions/fetch-deps@v1
+        with:
+          ref: ${{ inputs.ref }}
+          pre-fetch-cmd: ${{ inputs.pre-fetch-cmd }}
+      - name: Benchmark
+        run: |
+          set -eu
+          cmd="${{ inputs.bench-cmd }}"
+          if [ -f "$cmd" ]; then
+            sh "$cmd"
           else
-            echo "::notice::no benchmarks/run.sh"
+            echo "::notice::$cmd not found"
           fi
 
   clean-clone:
@@ -228,22 +244,26 @@ jobs:
 
       # No checkout and no cache: the repository must build from nothing but
       # itself and its own manifests.
-      - name: Clone, fetch and test in an empty directory
+      - name: Clone, fetch and check/test in an empty directory
         run: |
           set -eu
           tmp=$(mktemp -d)
           git clone --depth 1 "https://github.com/${{ github.repository }}" "$tmp/pkg"
           cd "$tmp/pkg"
-          # Same hook as the matrix job: a package may commit only <pkg>.nimk.
+          # Same hook as the matrix jobs: a package may commit only <pkg>.nimk.
           pre="${{ inputs.pre-fetch-cmd }}"
           if [ -n "$pre" ]; then
+            if [ ! -f "$pre" ]; then
+              echo "::error::pre-fetch script $pre not found"
+              exit 1
+            fi
             sh "$pre"
           fi
           pnak fetch --parallel:auto
-          if [ -f ci/check.sh ]; then
-            sh ci/check.sh
-          elif [ -f run-tests.sh ]; then
-            sh run-tests.sh
+          if [ -n "${{ inputs.check-cmd }}" ] && [ -f "${{ inputs.check-cmd }}" ]; then
+            sh "${{ inputs.check-cmd }}"
+          elif [ -n "${{ inputs.test-cmd }}" ] && [ -f "${{ inputs.test-cmd }}" ]; then
+            sh "${{ inputs.test-cmd }}"
           else
             nimony check src/*.nim
           fi

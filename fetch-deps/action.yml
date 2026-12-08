@@ -1,0 +1,116 @@
+name: 'Fetch dependencies'
+description: >
+  Composite step used by every nimony-ci job: installs the pinned Nimony
+  toolchain (setup-nimony), applies the standalone guard, runs the optional
+  pre-fetch manifest rendering, restores the deps cache, runs `pnak fetch`
+  into deps/ and verifies that nimony.paths kept the root srcDir. The
+  repository must already be checked out in the workspace.
+author: 'nim-nation'
+
+branding:
+  icon: 'package'
+  color: 'orange'
+
+inputs:
+  ref:
+    description: 'Nimony ref for setup-nimony: a commit SHA pins it; a branch name such as master resolves to current HEAD.'
+    required: false
+    default: ''
+  pre-fetch-cmd:
+    description: 'Script run before the deps cache key and `pnak fetch`, e.g. to render <pkg>.nimble from <pkg>.nimk.'
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Nimony
+      uses: nim-nation/actions/setup-nimony@v1
+      with:
+        ref: ${{ inputs.ref }}
+
+    # Static guard: what the repository commits. It runs before `pnak fetch`
+    # so a sibling path fails in seconds, not after a clone.
+    - name: Standalone guard (committed files)
+      shell: bash
+      run: |
+        set -eu
+        if [ -x ci/check_standalone.sh ]; then
+          sh ci/check_standalone.sh
+          exit 0
+        fi
+        if [ -f nimony.paths ] && grep -n '\.\./' nimony.paths; then
+          echo "::error::nimony.paths contains '..': the repo is not standalone"
+          exit 1
+        fi
+        for f in ci/*.sh run-tests.sh examples/*.nim; do
+          [ -f "$f" ] || continue
+          if grep -n -- '-p:\.\.' "$f"; then
+            echo "::error::$f adds a sibling path"
+            exit 1
+          fi
+        done
+
+    # A package may keep only <pkg>.nimk on disk. It renders the .nimble pnak
+    # reads here, before the cache key and the fetch, since a built nimk does
+    # not exist yet at this point.
+    - name: Prepare manifests
+      shell: bash
+      run: |
+        set -eu
+        cmd="${{ inputs.pre-fetch-cmd }}"
+        if [ -z "$cmd" ]; then
+          exit 0
+        fi
+        if [ -f "$cmd" ]; then
+          sh "$cmd"
+        else
+          echo "::error::pre-fetch script $cmd not found"
+          exit 1
+        fi
+
+    - name: Restore deps cache
+      uses: actions/cache@v5
+      with:
+        path: deps
+        # Manifests only: the resolved commits are in them. A lockfile is not
+        # used, so `pnak.nif` is deliberately absent here.
+        key: nimony-deps-${{ github.repository }}-${{ hashFiles('**/*.nimble', '**/nimk.lock.nimble') }}
+
+    - name: Fetch dependencies
+      shell: bash
+      run: pnak fetch --parallel:auto
+
+    # The committed block is the contract the package promises; a fetch that
+    # rewrote it means the commit is stale.
+    - name: nimony.paths is up to date
+      shell: bash
+      run: |
+        set -eu
+        if ! git ls-files --error-unmatch nimony.paths >/dev/null 2>&1; then
+          echo "::warning::nimony.paths is not tracked in this repository"
+          exit 0
+        fi
+        # Before the standalone migration the managed block is absent; a
+        # warning lets CI be useful now. Once the block is committed, any
+        # rewrite by pnak fetch is drift and fails.
+        if ! git show HEAD:nimony.paths 2>/dev/null | grep -q 'pnak begin'; then
+          echo "::warning::nimony.paths has no pnak managed block yet (migration pending): commit it after the first fetch"
+          exit 0
+        fi
+        if ! git diff --exit-code -- nimony.paths; then
+          echo "::error::pnak fetch rewrote nimony.paths: commit the managed block"
+          exit 1
+        fi
+
+    - name: Fetch keeps srcDir
+      shell: bash
+      run: |
+        set -eu
+        [ -f nimony.paths ] || exit 0
+        src_dir=$(sed -n "s/^[[:space:]]*srcDir[[:space:]]*=[[:space:]]*[\"']\([^\"']*\)[\"'].*/\\1/p" \
+          ./*.nimble | head -1)
+        if [ -n "$src_dir" ] && ! grep -qx "$src_dir" nimony.paths; then
+          echo "::error::the manifest declares srcDir \"$src_dir\" but nimony.paths lost it"
+          exit 1
+        fi

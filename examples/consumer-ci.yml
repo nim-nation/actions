@@ -1,19 +1,28 @@
-# Copy to .github/workflows/ci.yml in a nim-nation package repository.
+# Copy to .github/workflows/ci.yml in a Nimony package repository.
 #
-# `ref` is passed explicitly: workflow_call input defaults are literals and do
-# not evaluate expressions, so `ref: ${{ vars.NIMONY_REF }}` cannot be a
-# default. With the org variable set, every package inherits the same pin.
+# `ref` is passed explicitly: workflow_call input defaults are literals and
+# do not evaluate expressions, so the ref cannot default to a variable.
+# Here it is pinned to an exact commit for reproducibility: a downstream
+# project should pin the SHA it went green with. (The nim-nation repos
+# themselves track `master` on purpose — see docs/ci.md — and set the
+# NIMONY_REF repository variable only as an emergency brake.)
 name: ci
 
-on:
-  push:
-  pull_request:
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   ci:
     uses: nim-nation/actions/.github/workflows/nimony-ci.yml@v1
     with:
       package: stratus
-      ref: ${{ vars.NIMONY_REF }}
-      # stratus's ci/check.sh already runs the tests:
-      test-cmd: ''
+      ref: '66013f3c3099df0ad13dda9d17f82169229f6923'
+      # check and test are separate jobs; stratus's ci/check.sh is
+      # check-only and its servers live in the integration job:
+      integration-cmd: ci/integration.sh

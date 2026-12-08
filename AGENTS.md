@@ -1,13 +1,24 @@
 # nim-nation/actions — agent notes
 
-Reusable GitHub Actions for the Nimony stack. Consumers are the 17 package
+Reusable GitHub Actions for the Nimony stack. Consumers are the 18 package
 repos, `nimk`, and applications. Read `setup-nimony/README.md` and `docs/ci.md`
 before changing the action or the reusable workflow.
 
 ## Invariants
 
-- **`ref` is a commit SHA**, never `0.6.5` or a branch. A branch/tag is resolved
-  with `git ls-remote`, and the cache key uses the resolved SHA.
+- **`ref` may be a branch; nim-nation callers pass `master`.** A branch/tag is
+  resolved with `git ls-remote` on every run and the cache key uses the resolved
+  SHA, so tracking HEAD costs one toolchain rebuild per upstream push. The
+  nim-nation repos track master deliberately (Nimony is under construction;
+  breakage must surface in CI immediately) and keep the `NIMONY_REF` variable
+  as an emergency brake via `${{ vars.NIMONY_REF || 'master' }}` in the caller.
+  Never `0.6.5`. Downstream projects pin an exact SHA (see
+  `examples/consumer-ci.yml`).
+- **Stages are separate jobs.** `nimony-ci.yml` has `check`, `test`, `build`,
+  optional `integration`/`bench`, and `clean-clone` jobs, sharing setup through
+  the `fetch-deps` composite. Package `ci/check.sh` scripts must stay
+  check-only (no test suites inside); suites belong to `run-tests.sh`.
+  Do not collapse the stages back into one job that calls local scripts.
 - **Input defaults cannot be expressions.** `action.yml` inputs and
   `workflow_call` inputs take literals; `default: ${{ vars.NIMONY_REF }}` is
   text, not a lookup. The caller passes the value or exports `NIMONY_REF`.
@@ -46,5 +57,6 @@ no network.
 ## Versioning
 
 `@v1` moves with fixes. Exact tags (`v1.0.0`) are immutable; a fix is a new
-patch tag. The package repositories pin `@v1` and pass `ref` from the
-`NIMONY_REF` variable.
+patch tag. The package repositories pin `@v1` and pass
+`ref: ${{ vars.NIMONY_REF || 'master' }}` (variable = emergency pin,
+unset = track nimony master HEAD).
