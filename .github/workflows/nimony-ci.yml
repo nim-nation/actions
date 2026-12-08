@@ -4,8 +4,12 @@ permissions:
   contents: read
 
 # Jobs are deliberately separate (check / test / build / integration /
-# clean-clone): each stage is its own status check, failures point at one
-# stage, and stages run in parallel. Every job is self-contained —
+# clean-clone): each stage is its own status check and failures point at
+# one stage. They are chained as a pipeline — test needs check, build and
+# integration need test, bench needs build — so a broken stage stops the
+# later ones; clean-clone stays independent on purpose (it is the
+# standalone proof, and runs its own check inside the clone). Every job
+# is self-contained —
 # checkout of this repository only, fetch-deps composite, then its stage.
 on:
   workflow_call:
@@ -88,6 +92,7 @@ jobs:
 
   test:
     name: test (${{ matrix.os }})
+    needs: [check]
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ inputs.timeout }}
     strategy:
@@ -114,6 +119,7 @@ jobs:
 
   build:
     name: build (${{ matrix.os }})
+    needs: [test]
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ inputs.timeout }}
     strategy:
@@ -185,6 +191,7 @@ jobs:
 
   integration:
     name: integration (${{ matrix.os }})
+    needs: [test]
     if: inputs.integration-cmd != ''
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ inputs.timeout }}
@@ -210,6 +217,7 @@ jobs:
 
   bench:
     name: bench (${{ matrix.os }})
+    needs: [build]
     if: inputs.bench
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ inputs.timeout }}

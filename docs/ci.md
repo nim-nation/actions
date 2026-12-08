@@ -8,8 +8,10 @@ Workflow reusable: `nim-nation/actions/.github/workflows/nimony-ci.yml@v1`.
 - `pnak fetch` llena `deps/`;
 - **jobs separados** `check`, `test`, `build`, `clean clone`
   (+ `integration` solo si el caller pasa `integration-cmd`, `bench` solo
-  si pasa `bench: true`): cada stage es un status check propio, corre en
-  paralelo y falla de forma aislada;
+  si pasa `bench: true`): cada stage es un status check propio y falla de
+  forma aislada. Encadenados como pipeline: `test` necesita `check`,
+  `build` e `integration` necesitan `test`, `bench` necesita `build`;
+  `clean clone` queda independiente a propósito;
 - benchmark nunca en PRs: solo `workflow_dispatch` del caller.
 
 Cada job es autocontenido: checkout + `fetch-deps` (setup-nimony, guard
