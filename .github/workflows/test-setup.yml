@@ -9,7 +9,8 @@ on:
 # The toolchain ref is a repository variable, never a literal in this repo:
 # input defaults do not evaluate expressions, so it is passed explicitly.
 env:
-  NIMONY_REF: ${{ vars.NIMONY_REF }}
+  # Track nimony master HEAD; the repository variable (when set) pins a SHA.
+  NIMONY_REF: ${{ vars.NIMONY_REF || 'master' }}
 
 permissions:
   contents: read
