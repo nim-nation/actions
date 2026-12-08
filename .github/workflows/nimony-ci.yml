@@ -53,6 +53,10 @@ on:
         description: 'Benchmark script for the bench job.'
         type: string
         default: 'benchmarks/run.sh'
+      native-cmd:
+        description: 'Script that builds the native-backend smoke binary to $NATIVE_BIN (static check still applies). Empty means autodetect: examples/*.nim, examples/*/main.nim, then tests.'
+        type: string
+        default: ''
       pre-fetch-cmd:
         description: 'Script run before `pnak fetch` and before the deps cache key is computed (e.g. render <pkg>.nimble from <pkg>.nimk).'
         type: string
@@ -166,13 +170,25 @@ jobs:
         if: runner.os == 'Linux' && runner.arch == 'X64'
         run: |
           set -eu
-          f=$(ls examples/*.nim tests/test_*.nim 2>/dev/null | head -1 || true)
-          if [ -z "$f" ]; then
-            echo "::warning::nothing to build with the native backend"
-            exit 0
+          cmd="${{ inputs.native-cmd }}"
+          if [ -n "$cmd" ]; then
+            if [ ! -f "$cmd" ]; then
+              echo "::error::native script $cmd not found"
+              exit 1
+            fi
+            out="$RUNNER_TEMP/bin/native-bin"
+            NATIVE_BIN="$out" sh "$cmd"
+          else
+            # Examples first: test files often use host-only APIs (putEnv,
+            # sockets) that the native backend does not support.
+            f=$(ls examples/*.nim examples/*/main.nim tests/test_*.nim tests/t*.nim 2>/dev/null | head -1 || true)
+            if [ -z "$f" ]; then
+              echo "::warning::nothing to build with the native backend"
+              exit 0
+            fi
+            out="$RUNNER_TEMP/bin/$(basename "$f" .nim)-native"
+            nimony n -d:release -o:"$out" "$f"
           fi
-          out="$RUNNER_TEMP/bin/$(basename "$f" .nim)-native"
-          nimony n -d:release -o:"$out" "$f"
           if command -v file >/dev/null 2>&1; then
             file "$out" | grep -qi 'statically linked' || {
               echo "::error::the native binary is not statically linked"
