@@ -21,7 +21,8 @@ on:
           every run (the toolchain cache key uses the resolved SHA).
           Required: workflow_call input defaults are literals and do not
           evaluate expressions, so the caller passes the ref explicitly,
-          normally `master` or `${{ vars.NIMONY_REF || 'master' }}`.
+          normally `master`, optionally behind the NIMONY_REF repository
+          variable as an emergency pin.
         type: string
         required: true
       os:
