@@ -1,8 +1,9 @@
 # nim-nation/actions — agent notes
 
-Reusable GitHub Actions for the Nimony stack. Consumers are the 18 package
-repos, `nimk`, and applications. Read `setup-nimony/README.md` and `docs/ci.md`
-before changing the action or the reusable workflow.
+GitHub Actions for the Nimony stack: the shared setup of the toolchain.
+Consumers are the 18 package repos, `nimk`, and applications, and each one
+owns its pipeline in its own `.github/workflows/ci.yml`. Read
+`setup-nimony/README.md` and `docs/ci.md` before changing an action.
 
 ## Invariants
 
@@ -12,13 +13,12 @@ before changing the action or the reusable workflow.
   nim-nation repos track master deliberately (Nimony is under construction;
   breakage must surface in CI immediately) and keep the `NIMONY_REF` variable
   as an emergency brake via `${{ vars.NIMONY_REF || 'master' }}` in the caller.
-  Never `0.6.5`. Downstream projects pin an exact SHA (see
-  `examples/consumer-ci.yml`).
-- **Stages are separate jobs.** `nimony-ci.yml` has `check`, `test`, `build`,
-  optional `integration`/`bench`, and `clean-clone` jobs, sharing setup through
-  the `fetch-deps` composite. Package `ci/check.sh` scripts must stay
-  check-only (no test suites inside); suites belong to `run-tests.sh`.
-  Do not collapse the stages back into one job that calls local scripts.
+  Never `0.6.5`. Downstream projects pin an exact SHA.
+- **This repository is only the setup.** There is no reusable workflow and no
+  pipeline inputs here: `setup-nimony` and `fetch-deps` are the whole shared
+  surface. Stages, jobs, matrix and local scripts belong to each consumer
+  repository's `ci.yml`; do not add them here. `test-setup.yml` is the
+  action's own test.
 - **Input defaults cannot be expressions.** `action.yml` inputs and
   `workflow_call` inputs take literals; `default: ${{ vars.NIMONY_REF }}` is
   text, not a lookup. The caller passes the value or exports `NIMONY_REF`.

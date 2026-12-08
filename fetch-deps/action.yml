@@ -1,6 +1,6 @@
 name: 'Fetch dependencies'
 description: >
-  Composite step used by every nimony-ci job: installs the pinned Nimony
+  Composite setup step for a checked-out package: installs the pinned Nimony
   toolchain (setup-nimony), applies the standalone guard, runs the optional
   pre-fetch manifest rendering, restores the deps cache, runs `pnak fetch`
   into deps/ and verifies that nimony.paths kept the root srcDir. The
