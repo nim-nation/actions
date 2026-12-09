@@ -1,7 +1,7 @@
 # Docs
 
 Shared contracts for the nim-nation Nimony stack. They describe what every
-package and every CI job can assume, not how a single package is written.
+package can assume, not how a single package is written.
 
 | Doc | Contents |
 |---|---|

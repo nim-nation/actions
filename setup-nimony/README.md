@@ -6,7 +6,7 @@ Installs a pinned Nimony toolchain on a GitHub Actions runner and puts it on
 ```yaml
 - uses: nim-nation/actions/setup-nimony@v1
   with:
-    ref: ${{ vars.NIMONY_REF }}
+    ref: ${{ vars.NIMONY_REF || 'master' }}
 ```
 
 `ref` is required. Input defaults are literals and do not evaluate

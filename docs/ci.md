@@ -28,6 +28,19 @@ con `git ls-remote` y la cache se keya por el SHA resuelto.
 `ref` no tiene default evaluable (los defaults de inputs son literales): se
 pasa en `with: ref` o se exporta `NIMONY_REF` en el entorno del workflow.
 
+## Manifiestos: `pre-fetch-cmd`
+
+Un paquete puede commitear solo `<pkg>.nimk`: `fetch-deps` acepta
+`pre-fetch-cmd` para renderizar el `<pkg>.nimble` que pnak lee, antes de la
+cache key y del fetch (un `nimk` compilado todavía no existe en ese punto).
+Ejemplo (`nimk`):
+
+```yaml
+- uses: nim-nation/actions/fetch-deps@v1
+  with:
+    pre-fetch-cmd: ci/bootstrap-nimble.sh
+```
+
 ## Cache
 
 - `deps/`: hash de los manifiestos (`.nimble`, `nimk.lock.nimble`);
@@ -56,6 +69,6 @@ Después de `pnak fetch`:
   `setup-nimony` lo instala y lo prueba.
 - No se commitea `pnak.nif`: `pnak fetch` desde un lock pierde el `srcDir`
   del root en `nimony.paths` (bug upstream, ver
-  `plans/07-pnak-srcdir-upstream.md`). Los pins viven en `.nimble` como
-  `URL#v<tag>` / `URL#<sha>`; las apps con `nimk` usan
-  `nimk.lock.nimble`.
+  `plans/07-pnak-srcdir-upstream.md` del repo raíz del stack). Los pins
+  viven en `.nimble` como `URL#v<tag>` / `URL#<sha>`; las apps con `nimk`
+  usan `nimk.lock.nimble`.

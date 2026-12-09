@@ -12,7 +12,7 @@ owns its pipeline in its own `.github/workflows/ci.yml`. Read
   SHA, so tracking HEAD costs one toolchain rebuild per upstream push. The
   nim-nation repos track master deliberately (Nimony is under construction;
   breakage must surface in CI immediately) and keep the `NIMONY_REF` variable
-  as an emergency brake via `${{ vars.NIMONY_REF || 'master' }}` in the caller.
+  as an emergency brake via `${{ vars.NIMONY_REF || 'master' }}` in the consumer workflow.
   Never `0.6.5`. Downstream projects pin an exact SHA.
 - **This repository is only the setup.** There is no reusable workflow and no
   pipeline inputs here: `setup-nimony` and `fetch-deps` are the whole shared
@@ -57,6 +57,6 @@ no network.
 ## Versioning
 
 `@v1` moves with fixes. Exact tags (`v1.0.0`) are immutable; a fix is a new
-patch tag. The package repositories pin `@v1` and pass
-`ref: ${{ vars.NIMONY_REF || 'master' }}` (variable = emergency pin,
-unset = track nimony master HEAD).
+patch tag. The package repositories pin `@v1` and set
+`NIMONY_REF: ${{ vars.NIMONY_REF || 'master' }}` in the workflow environment
+(variable = emergency pin, unset = track nimony master HEAD).
